@@ -144,6 +144,36 @@ PrimaryAccountNumber.convert("0123-4567-8901-2345")
 
 ---
 
+## 4. 금지 키(ForbiddenKeyword) 데모 & 로그 분리
+
+모듈은 **금지 키**(password, pwd, pin, otp, cvv, authcode 등)가 `key=` 형태로 로그에 들어오면 value를 `<REDACTED>`로 치환합니다. 이 동작 시연과, 실수로 금지 키를 넣은 로그를 메인 로그와 분리하기 위한 코드가 추가되어 있습니다.
+
+### 4.1 ForbiddenKeywordDemo (실행 파일)
+
+- **실행**: `demo.ForbiddenKeywordDemo` (Run As > Java Application)
+- **역할**: 로그에 금지 키를 포함한 메시지를 남겨, PIIConverter(REDACT 모드)가 value를 `<REDACTED>`로 바꾸는지 확인하는 시연용
+- **출력**: 콘솔에는 안내 문구만 나오고, 실제 로그는 `logs/forbidden-keyword-demo.log`에만 저장됨
+
+### 4.2 ForbiddenKeywordMessageFilter (내용 기준 필터)
+
+- **위치**: `demo.logging.ForbiddenKeywordMessageFilter`
+- **역할**: 로그 **메시지 내용**에 금지 키가 `key=value` 형태로 포함돼 있는지 검사 (모듈의 `ForbiddenKeywordPolicy.defaultForbiddenKeys()`와 동일한 키 사용)
+- **옵션**
+  - `denyWhenDetected=true`: 금지 키가 있으면 해당 앱ender에서는 **출력 안 함** (콘솔·fraud-detection.log용)
+  - `denyWhenDetected=false`: 금지 키가 **있을 때만** 해당 앱ender로 **출력** (forbidden-keyword-demo.log용)
+
+**어느 Logger를 쓰든** 메시지에 금지 키가 들어가면 그 로그만 별도 파일로만 가고, 메인/콘솔에는 나오지 않습니다.
+
+### 4.3 logback.xml (앱ender별 필터)
+
+| 앱ender | 필터 | 동작 |
+|--------|------|------|
+| STDOUT | `ForbiddenKeywordMessageFilter` (denyWhenDetected=true) | 금지 키 포함 시 콘솔 미출력 |
+| FILE (fraud-detection.log) | 동일 | 금지 키 포함 시 이 파일에 미기록 |
+| FILE_FORMAT_DEMO (forbidden-keyword-demo.log) | 동일 (denyWhenDetected=false) | 금지 키 포함 시 **이 파일에만** 기록 |
+
+---
+
 ## 📌 핵심 포인트 요약
 
 | 순서 | 컴포넌트 | 역할 |
@@ -151,10 +181,12 @@ PrimaryAccountNumber.convert("0123-4567-8901-2345")
 | 1 | FraudDetectionDemo | 10명 고객 데이터 + 결제 시뮬레이션 |
 | 2 | FraudDetectionService | 위험도 분석 (해외/고액/고위험 가맹점) |
 | 3 | FraudEventLogger | SLF4J로 로그 기록 (평문) |
-| 4 | logback.xml | PIIConverter 연결 설정 |
+| 4 | logback.xml | PIIConverter 연결 설정 + 금지 키 필터 |
 | 5 | PIIConverter | Logback → 마스킹 엔진 연결 |
-| 6 | KeywordBasedLogMaskingEngine | key=value 파싱 + 자동 마스킹 |
+| 6 | KeywordBasedLogMaskingEngine | key=value 파싱 + PII·금지 키 자동 처리 |
 | 7 | 각 마스커 | 카드/전화/주민/계좌 마스킹 규칙 적용 |
+| (추가) | ForbiddenKeywordDemo | 금지 키 REDACT 시연용 실행 파일 |
+| (추가) | ForbiddenKeywordMessageFilter | 메시지 내용 기준: 금지 키 포함 시 별도 파일로만 저장 |
 
 ---
 
@@ -174,18 +206,21 @@ PrimaryAccountNumber.convert("0123-4567-8901-2345")
 ```
 Demo_project_masking/
 ├── src/demo/
-│   ├── FraudDetectionDemo.java      ← 메인 (10명 테스트 데이터)
+│   ├── FraudDetectionDemo.java         ← 메인 (10명 테스트 데이터)
+│   ├── ForbiddenKeywordDemo.java      ← 금지 키 REDACT 시연용
 │   ├── model/
-│   │   ├── Customer.java            ← 고객 정보
-│   │   ├── PaymentRequest.java      ← 결제 요청
-│   │   ├── RiskLevel.java           ← 위험도 Enum
-│   │   └── FraudDecision.java       ← 결정 Enum
+│   │   ├── Customer.java               ← 고객 정보
+│   │   ├── PaymentRequest.java         ← 결제 요청
+│   │   ├── RiskLevel.java              ← 위험도 Enum
+│   │   └── FraudDecision.java          ← 결정 Enum
 │   ├── service/
-│   │   └── FraudDetectionService.java ← 위험도 판단
+│   │   └── FraudDetectionService.java  ← 위험도 판단
 │   └── logging/
-│       └── FraudEventLogger.java    ← 이벤트 로깅
+│       ├── FraudEventLogger.java       ← 이벤트 로깅
+│       └── ForbiddenKeywordMessageFilter.java  ← 금지 키 포함 시 별도 파일로만 저장 (내용 기준)
 ├── resources/
-│   └── logback.xml                  ← 로깅 설정
+│   └── logback.xml                     ← 로깅 설정 (금지 키 필터 포함)
 └── logs/
-    └── fraud-detection.log          ← 저장된 로그 파일
+    ├── fraud-detection.log             ← 메인 로그 (금지 키 포함 메시지 제외)
+    └── forbidden-keyword-demo.log      ← 금지 키 포함 메시지만 저장
 ```

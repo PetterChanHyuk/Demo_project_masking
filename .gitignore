@@ -1,0 +1,17 @@
+# Eclipse
+.metadata/
+.settings/
+.classpath
+.project
+bin/
+
+# Logs (로그 파일은 제외, 폴더 구조만 유지)
+logs/*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+*.iml
+.idea/

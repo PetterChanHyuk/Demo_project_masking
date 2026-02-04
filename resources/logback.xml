@@ -3,8 +3,11 @@
     <!-- PII 마스킹 컨버터: %msg 출력 시 개인정보 자동 마스킹 -->
     <conversionRule conversionWord="msg" converterClass="strategy.masking.PIIConverter" />
 
-    <!-- 콘솔 출력: WARN 이상만 (INFO 제외) -->
+    <!-- 콘솔 출력: WARN 이상만 (INFO 제외). 금지 키 포함 메시지는 출력 안 함 -->
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <filter class="demo.logging.ForbiddenKeywordMessageFilter">
+            <denyWhenDetected>true</denyWhenDetected>
+        </filter>
         <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
             <level>WARN</level>
         </filter>
@@ -13,8 +16,11 @@
         </layout>
     </appender>
 
-    <!-- 파일 출력: INFO 이상 전체 저장 -->
+    <!-- 파일 출력: INFO 이상. 금지 키 포함 메시지는 이 파일에 안 씀 -->
     <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <filter class="demo.logging.ForbiddenKeywordMessageFilter">
+            <denyWhenDetected>true</denyWhenDetected>
+        </filter>
         <file>logs/fraud-detection.log</file>
         
         <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
@@ -28,8 +34,25 @@
         </encoder>
     </appender>
 
+    <!-- 금지 키 포함 메시지만 저장 (어느 로거에서 왔든 내용 기준으로 분기) -->
+    <appender name="FILE_FORMAT_DEMO" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <filter class="demo.logging.ForbiddenKeywordMessageFilter">
+            <denyWhenDetected>false</denyWhenDetected>
+        </filter>
+        <file>logs/forbidden-keyword-demo.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/forbidden-keyword-demo.%d{yyyy-MM-dd}.log</fileNamePattern>
+            <maxHistory>7</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%-5level] [%logger{36}] - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
     <root level="INFO">
         <appender-ref ref="STDOUT" />
         <appender-ref ref="FILE" />
+        <appender-ref ref="FILE_FORMAT_DEMO" />
     </root>
 </configuration>
